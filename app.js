@@ -55,42 +55,39 @@ function renderClaimsTable() {
       ? activeClaims
       : activeClaims.filter((c) => c.status === currentStatusFilter);
 
-  rowCountEl.textContent = `${filtered.length} OF ${activeClaims.length} LINES DISPLAYED`;
+  rowCountEl.textContent = `${filtered.length} of ${activeClaims.length} lines`;
 
   if (!filtered.length) {
     tbodyEl.innerHTML = `
-      <tr>
-        <td colspan="6" style="text-align:center; padding:32px; color:var(--text-dim); font-family:var(--font-mono); font-size:12px;">
-          NO MATCHING LINES FOR FILTER "${currentStatusFilter}".
-        </td>
-      </tr>`;
+      <div style="text-align:center; padding:32px; color:var(--text-dim); font-family:var(--font-mono); font-size:12px;">
+        No matching lines for "${currentStatusFilter}".
+      </div>`;
     return;
   }
 
   tbodyEl.innerHTML = filtered
     .map(
       (c) => `
-      <tr>
-        <td class="mono">
-          <strong style="color:var(--white);">${c.invoiceId}</strong>
-          <span class="cell-sub">${c.shipDate} · ${c.spaId}</span>
-        </td>
-        <td class="mono" style="color:var(--white); font-weight:600;">${c.manufacturer}</td>
-        <td class="mono">
-          <span style="color:var(--text-muted);">${c.distSku}</span>
-          <span class="cell-sub" style="color:var(--white);">→ ${c.mfrPart} (${c.qty} ${c.uom})</span>
-        </td>
-        <td>
+      <div class="claim-row">
+        <div class="claim-head-mobile">
+          <div>
+            <div class="claim-id">${c.invoiceId}</div>
+            <div class="claim-meta">${c.manufacturer} · ${c.shipDate}</div>
+          </div>
           <span class="badge ${badgeClass(c.status)}">${c.status} · ${c.errorCode}</span>
-        </td>
-        <td>
-          <span>${c.issue}</span>
-          <span class="cell-fix">[FIX] ${c.fix}</span>
-        </td>
-        <td class="mono" style="text-align:right; font-weight:700; color:${c.status === 'VALID' ? 'var(--text)' : 'var(--green)'};">
+        </div>
+        <div>
+          <div class="claim-sku">${c.distSku} → ${c.mfrPart}</div>
+          <div class="claim-meta">${c.spaId} · ${c.qty} ${c.uom}</div>
+        </div>
+        <div>
+          <div class="claim-issue">${c.issue}</div>
+          <div class="claim-fix">Fix → ${c.fix}</div>
+        </div>
+        <div class="claim-amount" style="color:${c.status === 'VALID' ? 'var(--text-muted)' : 'var(--green)'};">
           ${fmtExactMoney(c.claimAmount)}
-        </td>
-      </tr>`
+        </div>
+      </div>`
     )
     .join('');
 }
