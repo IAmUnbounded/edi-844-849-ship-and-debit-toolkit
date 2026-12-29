@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EDI 844 &amp; EDI 849 Ship-and-Debit Rejection Codes Decoder + Free Parser | DEBITZERO</title>
+  <meta name="description" content="Complete reference for EDI 844 (Product Transfer Account Adjustment) and EDI 849 rejection error codes (R01, R04, R07, R12, R15, R23) with a free browser EDI 849 parser." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="navbar">
+    <div class="nav-inner">
+      <a href="/" class="brand"><span class="brand-mark">DZ</span><span>DEBITZERO</span></a>
+      <nav class="nav-links">
+        <a href="/#sandbox">Live Claim Auditor</a>
+        <a href="/prophet-21-ship-and-debit.html">Prophet 21 Guide</a>
+        <a href="/vendor-rebate-tracking-spreadsheet.html">Free Excel Template</a>
+        <a href="/enable-vistex-alternative.html">vs. Enable / Vistex</a>
+      </nav>
+      <div class="nav-actions">
+        <a href="/#audit" class="btn btn-primary btn-sm">Free 90-Day Audit</a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="section">
+      <div class="container">
+        <div class="section-frame">
+          <div class="eyebrow"><span class="tag-red">● ANSI X12 REFERENCE</span><span>EDI 844 / EDI 849 · SHIP-AND-DEBIT</span></div>
+          <h1>RAW EDI 849 REJECTION PARSER &amp; ERROR CODE DECODER.</h1>
+          <p class="hero-sub">
+            Paste any raw ANSI X12 <strong>EDI 849</strong> (Response to Product Transfer Account Adjustment) payload below
+            to instantly decode <code>PAD</code>, <code>CON</code>, <code>LIN</code>, and rejection reason codes—100% client-side in your browser.
+          </p>
+
+          <div class="terminal-shell" style="margin-top:28px;">
+            <div class="terminal-topbar">
+              <div class="terminal-title"><span class="status-dot"></span><span>ANSI X12 EDI 849 DECODER // ZERO-UPLOAD BROWSER TOOL</span></div>
+              <div class="terminal-controls">
+                <button type="button" class="btn btn-primary btn-sm" id="btnLoadSample849">Load Sample EDI 849</button>
+                <button type="button" class="btn btn-green btn-sm" id="btnParse849">Decode Segments →</button>
+              </div>
+            </div>
+            <div style="padding:16px; border-bottom:1px solid var(--border); background:#060608;">
+              <textarea id="ediRawInput" rows="7" style="width:100%; background:#0a0a0d; border:1px solid var(--border-strong); color:#f5f5f7; font-family:var(--font-mono); font-size:12px; padding:14px; outline:none;" placeholder="Paste raw EDI 849 text here (ISA*...~CON*...~PAD*...~LIN*...)"></textarea>
+            </div>
+            <div id="ediParsedOut" style="padding:20px; font-family:var(--font-mono); font-size:12px; color:var(--text-muted); line-height:1.7;">
+              &gt; Click "LOAD SAMPLE EDI 849" then "DECODE SEGMENTS" to inspect rejected line items.
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="container">
+        <div class="section-frame">
+          <div class="section-index">COMPLETE REJECTION CODE TABLE // HIGHEST-FREQUENCY WRITEOFFS</div>
+          <div class="decoder-grid" id="staticDecoderGrid"></div>
+          <div style="margin-top:32px; display:flex; gap:14px; flex-wrap:wrap;">
+            <a href="/#audit" class="btn btn-primary">Automate All EDI 849 Resubmissions (Free 90-Day Audit) →</a>
+            <a href="/downloads/debitzero-spa-rebate-tracker.xlsx" class="btn" download>Download Free Excel Tracker ↓</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div>DEBITZERO // EDI 844 / 849 REJECTION INTELLIGENCE</div>
+    <div><a href="/">HOME</a> · <a href="/prophet-21-ship-and-debit.html">PROPHET 21</a> · <a href="/vendor-rebate-tracking-spreadsheet.html">EXCEL TEMPLATE</a> · <a href="/enable-vistex-alternative.html">VS ENABLE/VISTEX</a></div>
+  </footer>
+
+  <script type="module">
+    import { EDI_REJECTION_CODES } from './data.js';
+
+    const SAMPLE_849 = `ISA*00*          *00*          *ZZ*EATONCORP      *ZZ*DISTERP01      *261118*1422*U*00401*000001042*0*P*>~
+GS*RC*EATONCORP*DISTERP01*20261118*1422*1042*X*004010~
+ST*849*0001~
+BRC*00*20261118*CLM-884102~
+CON*SP*SPA-ETN-4491*VA~
+LIN*1*VP*ETN-BR2100-BX*UP*786676363105~
+PAD*1**R04*2688.00~
+LIN*2*VP*SQD-QO120*UP*785901400103~
+PAD*2**R12*2610.00~
+LIN*3*VP*SIE-QP250*UP*783643148895~
+PAD*3**R01*2635.00~
+LIN*4*VP*HBL-5362I*UP*783585014401~
+PAD*4**R07*4845.00~
+SE*12*0001~`;
+
+    const CODE_LOOKUP = {
+      R04: 'Unmatched Manufacturer Part Number — Strip ERP suffix/prefix and map via UPC/GTIN.',
+      R01: 'Expired SPA Effective Date — Link renewal PDF or verify ship-date vs order-date rule.',
+      R12: 'UOM / Pack Multiplier Variance — Normalize BX/CS/FT into contract EA/M units.',
+      R07: 'Missing End-Customer DUNS (N1*BY) — Append verified contractor DUNS or job ID.',
+      R15: 'Cost Basis / Price Hike Mismatch — Recompute spread against updated MFR cost sheet.',
+      R23: 'Claim Cutoff Window Exceeded — Escalate with POD/BOL & move to weekly automated filing.',
+    };
+
+    const rawEl = document.getElementById('ediRawInput');
+    const outEl = document.getElementById('ediParsedOut');
+
+    function decodeEdi(raw) {
+      const segs = raw.replace(/\r?\n/g, '').split('~').map((s) => s.trim()).filter(Boolean);
+      let currentSpa = 'UNKNOWN_SPA';
+      let currentSku = 'UNKNOWN_SKU';
+      const rows = [];
+
+      for (const seg of segs) {
+        const p = seg.split('*');
+        if (p[0] === 'CON') currentSpa = p[2] || currentSpa;
+        if (p[0] === 'LIN') currentSku = p[3] || currentSku;
+        if (p[0] === 'PAD') {
+          const code = (p[3] || 'OK').toUpperCase();
+          const amt = Number(p[4]) || 0;
+          rows.push({ spa: currentSpa, sku: currentSku, code, amt, detail: CODE_LOOKUP[code] || 'Custom manufacturer code — review remittance addendum.' });
+        }
+      }
+
+      if (!rows.length) {
+        outEl.innerHTML = '<div class="log-line-err">&gt; No PAD* segments detected. Paste a valid ANSI X12 EDI 849 file using ~ segment terminators.</div>';
+        return;
+      }
+
+      const total = rows.reduce((s, r) => s + r.amt, 0);
+      outEl.innerHTML =
+        `<div class="log-line-err" style="margin-bottom:10px;">&gt; PARSED ${rows.length} REJECTED PAD SEGMENTS · TOTAL AT-RISK CREDITS: $${total.toLocaleString('en-US', { minimumFractionDigits: 2 })}</div>` +
+        rows
+          .map(
+            (r) =>
+              `<div style="padding:10px 0; border-top:1px solid var(--border);">` +
+              `<span class="badge badge-red">${r.code}</span> ` +
+              `<strong style="color:var(--white);">${r.sku}</strong> · ${r.spa} · ` +
+              `<strong style="color:var(--green);">$${r.amt.toLocaleString('en-US', { minimumFractionDigits: 2 })}</strong>` +
+              `<div style="color:var(--text-muted); margin-top:4px;">FIX → ${r.detail}</div>` +
+              `</div>`
+          )
+          .join('');
+    }
+
+    document.getElementById('btnLoadSample849').addEventListener('click', () => {
+      rawEl.value = SAMPLE_849;
+      decodeEdi(SAMPLE_849);
+    });
+    document.getElementById('btnParse849').addEventListener('click', () => decodeEdi(rawEl.value));
+
+    document.getElementById('staticDecoderGrid').innerHTML = EDI_REJECTION_CODES.map(
+      (item) => `
+      <article class="decoder-card">
+        <div class="decoder-top"><span class="code-tag">${item.code}</span><span class="freq-tag">${item.frequency}</span></div>
+        <h3>${item.title}</h3>
+        <p><strong style="color:var(--text);">Root Cause:</strong> ${item.cause}</p>
+        <p><strong style="color:var(--text);">Manual ERP Fix:</strong> ${item.erpFix}</p>
+        <div class="decoder-meta">DEBITZERO AUTO-RULE → ${item.automatedRule}</div>
+      </article>`
+    ).join('');
+
+    rawEl.value = SAMPLE_849;
+    decodeEdi(SAMPLE_849);
+  </script>
+</body>
+</html>

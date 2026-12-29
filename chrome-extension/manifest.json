@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "DEBITZERO — EDI 844 / 849 Ship-and-Debit Rejection Decoder",
+  "version": "1.0.0",
+  "description": "Instantly decode ANSI X12 EDI 844/849 distributor Ship-and-Debit rejection codes (R01–R23) with Prophet 21, Eclipse, and Infor SX.e fixes.",
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "DEBITZERO EDI 849 Decoder"
+  }
+}

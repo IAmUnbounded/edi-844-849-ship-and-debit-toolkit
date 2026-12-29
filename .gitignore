@@ -1,0 +1,6 @@
+.vercel
+.shed
+.DS_Store
+node_modules
+PROJECT.md
+DECISIONS.md

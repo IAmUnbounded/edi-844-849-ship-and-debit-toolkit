@@ -1,0 +1,11 @@
+{
+  "name": "debitzero-web",
+  "version": "1.0.0",
+  "description": "DEBITZERO — AI-Native Ship-and-Debit, SPA & Vendor Rebate Recovery BPO for Wholesale Distributors",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node server.mjs",
+    "start": "node server.mjs"
+  }
+}

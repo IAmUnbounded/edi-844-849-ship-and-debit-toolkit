@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Fix Epicor Prophet 21 (P21) Ship-and-Debit &amp; Rebate Rejections | DEBITZERO</title>
+  <meta name="description" content="Complete technical guide + SQL audit queries for fixing Epicor Prophet 21 (P21) Ship-and-Debit claim rejections, Enhanced Rebates leakage, and SPA price page mismatches." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+  <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "FAQPage",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "Why do Epicor Prophet 21 Ship-and-Debit claims get rejected on EDI 844?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "The top 4 causes in Prophet 21 are unmapped Supplier Part Numbers (R04), UOM conversion mismatches between Pricing UOM and Base UOM (R12), Enhanced Rebates effective dates lagging behind actual ship dates (R01), and missing customer DUNS identifiers in the N1*BY segment (R07)."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "How can a distributor audit Prophet 21 rebate leakage without buying Enable or Vistex?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Export 90 days of invoice_line, oe_hdr, and vendor contract tables from P21 and reconcile shipped SKUs against active supplier SPA PDFs to isolate unfiled debits and EDI 849 rejections before 60-day manufacturer cutoffs expire."
+          }
+        }
+      ]
+    }
+  </script>
+</head>
+<body>
+  <header class="navbar">
+    <div class="nav-inner">
+      <a href="/" class="brand"><span class="brand-mark">DZ</span><span>DEBITZERO</span></a>
+      <nav class="nav-links">
+        <a href="/#sandbox">Live Claim Auditor</a>
+        <a href="/edi-844-849-rejection-codes.html">EDI 849 Codes</a>
+        <a href="/vendor-rebate-tracking-spreadsheet.html">Free Excel Template</a>
+        <a href="/enable-vistex-alternative.html">vs. Enable / Vistex</a>
+      </nav>
+      <div class="nav-actions">
+        <a href="/#audit" class="btn btn-primary btn-sm">Free 90-Day P21 Audit</a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="section">
+      <div class="container">
+        <div class="section-frame">
+          <div class="eyebrow"><span class="tag-red">● P21 TECHNICAL PLAYBOOK</span><span>EPICOR PROPHET 21 · ENHANCED REBATES</span></div>
+          <h1>HOW TO FIX PROPHET 21 SHIP-AND-DEBIT &amp; REBATE LEAKAGE.</h1>
+          <p class="hero-sub">
+            Prophet 21’s native Enhanced Rebates module tracks standard contracts, but breaks silently when manufacturers
+            send unstructured SPA PDFs, mid-quarter cost increases, or strict EDI 844/849 validation rules. Here are the
+            exact 4 failure points—and the SQL queries to expose hidden leakage today.
+          </p>
+          <div class="hero-cta-row">
+            <a href="/#sandbox" class="btn btn-primary">Test Your P21 CSV Export Live →</a>
+            <a href="/downloads/debitzero-spa-rebate-tracker.xlsx" class="btn" download>Download Free P21 SPA Excel Tracker ↓</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="container">
+        <div class="section-frame">
+          <div class="section-index">01 // DIAGNOSTIC SQL · PROPHET 21 (READ-ONLY)</div>
+          <h2 style="margin-bottom: 24px;">SPOT UNFILED &amp; NEGATIVE-MARGIN P21 SHIPMENTS IN 60 SECONDS</h2>
+          <pre class="terminal-log" style="max-height:none; padding:24px; color:#d8d8e0; overflow-x:auto;">-- Prophet 21 Diagnostic: Shipped lines priced below standard replacement cost
+-- with NO linked vendor rebate/SPA claim generated (last 90 days)
+SELECT TOP 500
+    il.invoice_no,
+    ih.invoice_date,
+    im.item_id              AS dist_sku,
+    ims.supplier_part_no    AS mfr_part_no,
+    il.qty_shipped,
+    il.unit_of_measure      AS billed_uom,
+    il.unit_price           AS sell_price,
+    il.commission_cost      AS std_cost,
+    (il.commission_cost - il.unit_price) * il.qty_shipped AS potential_unclaimed_spread
+FROM invoice_line il
+JOIN invoice_hdr ih  ON il.invoice_no = ih.invoice_no
+JOIN inv_mast im     ON il.inv_mast_uid = im.inv_mast_uid
+LEFT JOIN inv_mast_supplier ims ON im.inv_mast_uid = ims.inv_mast_uid AND ims.primary_supplier_flag = 'Y'
+WHERE ih.invoice_date &gt;= DATEADD(day, -90, GETDATE())
+  AND il.unit_price &lt; il.commission_cost
+  AND (il.rebate_cost IS NULL OR il.rebate_cost = 0)
+ORDER BY potential_unclaimed_spread DESC;</pre>
+          <p style="margin-top:16px; color:var(--text-muted); font-size:14px;">
+            Run this read-only query, export the results to CSV, and drop the file straight into our
+            <a href="/#sandbox" style="color:var(--green); text-decoration:underline;">client-side Claim Auditor</a>
+            (zero data leaves your browser) to see which lines will reject on EDI 844.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="container">
+        <div class="section-frame">
+          <div class="section-index">02 // TOP 4 PROPHET 21 FAILURE MODES</div>
+          <div class="decoder-grid">
+            <article class="decoder-card">
+              <div class="decoder-top"><span class="code-tag">P21 TRAP 01</span><span class="freq-tag">R04 MISMATCH</span></div>
+              <h3>Internal Item ID Sent Instead of Supplier Part No</h3>
+              <p>P21 branch suffixes (<code>-BX</code>, <code>-CS</code>) or aliases fail automated manufacturer EDI 844 checks at Eaton, Schneider, and Siemens.</p>
+              <div class="decoder-meta">FIX → Normalize against UPC/GTIN &amp; manufacturer master catalog before export.</div>
+            </article>
+            <article class="decoder-card">
+              <div class="decoder-top"><span class="code-tag">P21 TRAP 02</span><span class="freq-tag">R01 WINDOW</span></div>
+              <h3>Order Date vs. Ship Date SPA Cutoff</h3>
+              <p>Sales reps book a job quote under an active SPA, inventory ships 3 weeks later after expiration, and the claim silently dies unless linked to the renewal PDF.</p>
+              <div class="decoder-meta">FIX → Continuous purchasing-inbox SPA PDF ingestion + 30-day renewal alerts.</div>
+            </article>
+            <article class="decoder-card">
+              <div class="decoder-top"><span class="code-tag">P21 TRAP 03</span><span class="freq-tag">R12 UOM</span></div>
+              <h3>Pricing UOM vs. Base UOM Conversion Drift</h3>
+              <p>Selling wire in FT or breakers in BX while the manufacturer SPA quotes EA or M (per 1,000) triggers immediate silent EDI 849 rejections.</p>
+              <div class="decoder-meta">FIX → Deterministic UOM multiplier reconciliation prior to claim filing.</div>
+            </article>
+            <article class="decoder-card">
+              <div class="decoder-top"><span class="code-tag">P21 TRAP 04</span><span class="freq-tag">R15 COST LAG</span></div>
+              <h3>Mid-Quarter Manufacturer List Price Hikes</h3>
+              <p>When supplier cost sheets update mid-quarter before P21 replacement cost syncs, your distributor under-claims spread on every single shipment.</p>
+              <div class="decoder-meta">FIX → Line-level claim basis matched to active manufacturer cost-sheet effective dates.</div>
+            </article>
+          </div>
+          <div style="margin-top:32px; display:flex; gap:14px; flex-wrap:wrap;">
+            <a href="/#audit" class="btn btn-primary">Request Free 90-Day Prophet 21 Leakage Audit →</a>
+            <a href="/edi-844-849-rejection-codes.html" class="btn">Open Full EDI 844 / 849 Decoder</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div>DEBITZERO // PROPHET 21 SHIP-AND-DEBIT RECOVERY</div>
+    <div><a href="/">HOME</a> · <a href="/edi-844-849-rejection-codes.html">EDI 849 CODES</a> · <a href="/vendor-rebate-tracking-spreadsheet.html">EXCEL TEMPLATE</a> · <a href="/enable-vistex-alternative.html">VS ENABLE/VISTEX</a></div>
+  </footer>
+</body>
+</html>
